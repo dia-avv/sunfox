@@ -26,7 +26,6 @@ export function Auth({ sb }: { sb: SupabaseClient }) {
 
   return (
     <main className="screen dark auth">
-      <div className="rings rings-left" aria-hidden="true" />
       <div className="fox-badge dark big">
         <Fox size={84} label="Sunfox" />
       </div>

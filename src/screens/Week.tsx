@@ -71,7 +71,6 @@ export function Week() {
 
   return (
     <main className="screen">
-      <div className="rings" aria-hidden="true" />
       <header className="head">
         <div>
           <div className="eyebrow">

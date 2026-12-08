@@ -41,7 +41,6 @@ export function CheckIn({ onDone }: { onDone(): void }) {
 
   return (
     <main className="screen dark">
-      <div className="rings rings-left" aria-hidden="true" />
       <header className="head head-left">
         <div className="fox-badge dark">
           <Fox size={50} mood="sleepy" />

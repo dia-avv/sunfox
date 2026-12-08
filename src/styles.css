@@ -43,14 +43,6 @@ h2 { font-size: 15px; font-weight: 700; }
 }
 .screen.dark { background: var(--ink); color: var(--cream); max-width: none; }
 .screen.dark > * { width: 100%; max-width: 480px; margin-inline: auto; }
-.rings {
-  position: absolute; right: -80px; top: -80px; width: 240px; height: 240px; pointer-events: none;
-  border-radius: 50%; border: 2px solid rgba(232, 178, 58, .45);
-  box-shadow: 0 0 0 26px var(--cream), 0 0 0 28px rgba(232, 178, 58, .3), 0 0 0 52px var(--cream), 0 0 0 54px rgba(232, 178, 58, .22);
-}
-.screen.dark .rings { box-shadow: 0 0 0 26px var(--ink), 0 0 0 28px rgba(232, 178, 58, .25), 0 0 0 52px var(--ink), 0 0 0 54px rgba(232, 178, 58, .15); }
-.rings-left { left: -110px; right: auto; top: -130px; }
-.screen.dark > .rings { position: absolute; width: 240px; max-width: none; margin: 0; }
 
 .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; position: relative; }
 .head-left { justify-content: flex-start; }
