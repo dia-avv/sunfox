@@ -19,7 +19,7 @@ const SpeechCtor: (new () => SpeechRec) | undefined =
     : undefined;
 
 export function QuickAdd({ day }: { day?: string }) {
-  const { quickAdd } = useStore();
+  const { quickAdd, addMany } = useStore();
   const [text, setText] = useState('');
   const [listening, setListening] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -75,6 +75,12 @@ export function QuickAdd({ day }: { day?: string }) {
         ref={inputRef}
         value={text}
         onChange={(e) => setText(e.target.value)}
+        onPaste={(e) => {
+          const pasted = e.clipboardData.getData('text');
+          if (!/\n/.test(pasted.trim())) return; // one line: normal paste
+          e.preventDefault();
+          addMany(pasted);
+        }}
         placeholder="ICON post 30m thu"
         autoComplete="off"
         enterKeyHint="done"

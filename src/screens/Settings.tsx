@@ -22,6 +22,33 @@ function Stepper({ label, value, onChange }: { label: string; value: number; onC
   );
 }
 
+function AddMany() {
+  const { addMany } = useStore();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const n = text.split(/\n/).filter((l) => l.trim()).length;
+  return (
+    <section className="card">
+      <h2>Add many at once</h2>
+      <p className="hint">One block per line, same format as quick add. Pasting several lines into the quick-add bar works too.</p>
+      <label htmlFor="many" className="sr-only">Blocks, one per line</label>
+      <textarea id="many" className="many" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder={'School project wed 9:00 4h\nCWA wed 19:00 1h'} />
+      <button
+        className="btn primary wide"
+        disabled={!n || busy}
+        onClick={async () => {
+          setBusy(true);
+          await addMany(text);
+          setText('');
+          setBusy(false);
+        }}
+      >
+        {busy ? 'Adding…' : n ? `Add ${n} block${n === 1 ? '' : 's'}` : 'Add'}
+      </button>
+    </section>
+  );
+}
+
 function Reminders() {
   const { settings, saveSettings } = useStore();
   const [state, setState] = useState<PushState | null>(null);
@@ -137,6 +164,8 @@ export function Settings({ email }: { email?: string }) {
           {saved ? 'Saved' : 'Save'}
         </button>
       </form>
+
+      <AddMany />
 
       {supabase && <Reminders />}
 

@@ -14,6 +14,7 @@ interface Store {
   toast: string | null;
   setToast(t: string | null): void;
   quickAdd(text: string, onDay?: string): Promise<void>;
+  addMany(text: string): Promise<number>;
   add(b: NewBlock): Promise<void>;
   update(id: string, patch: Partial<Block>): Promise<void>;
   remove(id: string): Promise<void>;
@@ -89,6 +90,7 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
       guard(async () => {
         const saved = await repo.insert(b);
         let all = [...blocksRef.current, saved];
+        blocksRef.current = all;
         setBlocks(all);
         if (!saved.locked || saved.start_min == null) return;
         // Locked time wins: push any flexible task it overlaps to the next free slot.
@@ -103,6 +105,7 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
           const slot = nextFreeSlot(all, saved.day, c.duration_min, settingsRef.current, end, c.id);
           const patch = { day: slot?.day ?? saved.day, start_min: slot?.start ?? null };
           all = all.map((x) => (x.id === c.id ? { ...x, ...patch } : x));
+          blocksRef.current = all;
           setBlocks(all);
           await repo.update(c.id, patch);
           notes.push(slot ? `${c.title} → ${shortDay(slot.day)} ${fmtTime(slot.start)}` : `${c.title} → unplaced`);
@@ -133,6 +136,16 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
       if (where.note) setToast(where.note);
     },
     [add, settings],
+  );
+
+  const addMany = useCallback(
+    async (text: string) => {
+      const lines = text.split(/\r?\n/).map((l) => l.replace(/^[-•*\s]+/, '').trim()).filter(Boolean);
+      for (const line of lines) await quickAdd(line);
+      if (lines.length > 1) setToast(`Added ${lines.length} blocks.`);
+      return lines.length;
+    },
+    [quickAdd],
   );
 
   const update = useCallback(
@@ -180,8 +193,8 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
   );
 
   const value = useMemo<Store>(
-    () => ({ blocks, settings, loading, error, toast, setToast, quickAdd, add, update, remove, moveToNextSlot, saveSettings, reload }),
-    [blocks, settings, loading, error, toast, quickAdd, add, update, remove, moveToNextSlot, saveSettings, reload],
+    () => ({ blocks, settings, loading, error, toast, setToast, quickAdd, addMany, add, update, remove, moveToNextSlot, saveSettings, reload }),
+    [blocks, settings, loading, error, toast, quickAdd, addMany, add, update, remove, moveToNextSlot, saveSettings, reload],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -35,6 +35,11 @@ const AREA_RULES: { re: RegExp; area: Area; who?: Who; fixed?: boolean }[] = [
   { re: /#?\b(nap|me time|gym|yoga|read|reading|bath|walk|rest|sleep in)\b/, area: 'me' },
 ];
 
+/** Removes exactly the matched span (not the first equal substring). */
+function cutAt(text: string, m: RegExpExecArray): string {
+  return text.slice(0, m.index) + ' ' + text.slice(m.index + m[0].length);
+}
+
 const DEFAULT_DURATION: Partial<Record<Area, number>> = { people: 120, me: 60, work: 180 };
 
 /**
@@ -50,20 +55,20 @@ export function parseQuickAdd(input: string, today: string): Parsed {
   let m = /\s(\d{1,2})h(\d{2})\b/i.exec(text);
   if (m) {
     duration = Number(m[1]) * 60 + Number(m[2]);
-    text = text.replace(m[0], ' ');
+    text = cutAt(text, m);
   }
   if (duration == null) {
     m = /\s(\d+(?:[.,]\d+)?)\s?(h|hr|hrs|hour|hours)\b/i.exec(text);
     if (m) {
       duration = Math.round(Number(m[1].replace(',', '.')) * 60);
-      text = text.replace(m[0], ' ');
+      text = cutAt(text, m);
     }
   }
   if (duration == null) {
     m = /\s(\d+)\s?(m|min|mins|minutes?)\b/i.exec(text);
     if (m) {
       duration = Number(m[1]);
-      text = text.replace(m[0], ' ');
+      text = cutAt(text, m);
     }
   }
 
@@ -75,16 +80,16 @@ export function parseQuickAdd(input: string, today: string): Parsed {
     let h = Number(ampm[1]) % 12;
     if (ampm[3].toLowerCase() === 'pm') h += 12;
     start = h * 60 + Number(ampm[2] ?? 0);
-    text = text.replace(ampm[0], ' ');
+    text = cutAt(text, ampm);
   } else if (m && Number(m[1]) < 24 && Number(m[2]) < 60) {
     start = Number(m[1]) * 60 + Number(m[2]);
-    text = text.replace(m[0], ' ');
+    text = cutAt(text, m);
   } else {
     {
       m = /\sat\s(\d{1,2})\b/i.exec(text);
       if (m && Number(m[1]) < 24) {
         start = Number(m[1]) * 60;
-        text = text.replace(m[0], ' ');
+        text = cutAt(text, m);
       }
     }
   }
@@ -94,14 +99,14 @@ export function parseQuickAdd(input: string, today: string): Parsed {
   m = /\s(today|tonight|tomorrow|tmrw|tmr)\b/i.exec(text);
   if (m) {
     day = /^to(day|night)$/i.test(m[1]) ? today : addDays(today, 1);
-    text = text.replace(m[0], ' ');
+    text = cutAt(text, m);
   } else {
     m = new RegExp(`\\s(?:on\\s|next\\s)?(${Object.keys(DAY_WORDS).join('|')})\\b`, 'i').exec(text);
     if (m) {
       const target = DAY_WORDS[m[1].toLowerCase()];
       const diff = (target - weekdayIndex(today) + 7) % 7;
       day = addDays(today, diff);
-      text = text.replace(m[0], ' ');
+      text = cutAt(text, m);
     }
   }
 

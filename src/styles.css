@@ -236,6 +236,7 @@ h2 { font-size: 15px; font-weight: 700; }
 .stepper > div { display: flex; align-items: center; gap: 6px; }
 .stepper .round { border: 1.5px solid var(--line); color: var(--ink); font-size: 18px; }
 .stepper b { min-width: 22px; text-align: center; }
+.many { width: 100%; border-radius: 14px; border: 1.5px solid var(--line); background: var(--card); padding: 10px 12px; font: inherit; font-size: 16px; line-height: 1.45; resize: vertical; }
 .cheats { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.6; }
 .cheats code { background: var(--peach); border-radius: 6px; padding: 1px 6px; font-size: 12.5px; }
 .account { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; }
