@@ -117,7 +117,7 @@ export function Today({ onCheckin }: { onCheckin(): void }) {
         {unplaced.map((b) => (
           <BlockCard key={b.id} block={b} now={null} onOpen={() => setEditing(b)} onToggleDone={() => toggle(b)} />
         ))}
-        {!dayBlocks.length && <p className="empty">Type below, e.g. "Athlio login bug 2h", "Perron 16:00 3.5h" or "dinner with him 19:00".</p>}
+        {!dayBlocks.length && <p className="empty">Dump it below in your own words, e.g. "15th dec nail appointment at 14:00, it lasts an hour and a half. Call grandma tomorrow evening." Each sentence becomes a block.</p>}
       </section>
 
       <div className="dock">

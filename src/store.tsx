@@ -3,7 +3,7 @@ import type { Repo } from './db';
 import type { Block, NewBlock, Settings } from './types';
 import { DEFAULT_SETTINGS } from './types';
 import { addDays, fmtTime, nowMin, shortDay, todayKey } from './dates';
-import { parseQuickAdd } from './parse';
+import { parseQuickAdd, splitDump } from './parse';
 import { nextFreeSlot, place } from './schedule';
 
 interface Store {
@@ -13,8 +13,8 @@ interface Store {
   error: string | null;
   toast: string | null;
   setToast(t: string | null): void;
-  quickAdd(text: string, onDay?: string): Promise<void>;
-  addMany(text: string): Promise<number>;
+  quickAdd(text: string, onDay?: string): Promise<string>;
+  addMany(text: string, onDay?: string): Promise<number>;
   add(b: NewBlock): Promise<void>;
   update(id: string, patch: Partial<Block>): Promise<void>;
   remove(id: string): Promise<void>;
@@ -39,13 +39,14 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
   const [toast, setToast] = useState<string | null>(null);
   const blocksRef = useRef(blocks);
   blocksRef.current = blocks;
+  const bumpNoteRef = useRef<string | null>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
   const reload = useCallback(async () => {
     const t = todayKey();
     try {
-      const [bs, s] = await Promise.all([repo.load(addDays(t, -60), addDays(t, 42)), repo.getSettings()]);
+      const [bs, s] = await Promise.all([repo.load(addDays(t, -60), addDays(t, 240)), repo.getSettings()]);
       setBlocks(bs);
       setSettings(s);
       setError(null);
@@ -69,7 +70,7 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
 
   useEffect(() => {
     if (!toast) return;
-    const id = setTimeout(() => setToast(null), 5000);
+    const id = setTimeout(() => setToast(null), Math.min(15000, 4000 + toast.length * 40));
     return () => clearTimeout(id);
   }, [toast]);
 
@@ -110,7 +111,10 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
           await repo.update(c.id, patch);
           notes.push(slot ? `${c.title} → ${shortDay(slot.day)} ${fmtTime(slot.start)}` : `${c.title} → unplaced`);
         }
-        if (notes.length) setToast(`Locked time wins. Moved: ${notes.join('; ')}.`);
+        if (notes.length) {
+          bumpNoteRef.current = `Locked time wins, moved: ${notes.join('; ')}`;
+          setToast(bumpNoteRef.current);
+        }
       }),
     [repo, guard],
   );
@@ -121,6 +125,7 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
       const p = parseQuickAdd(text, today);
       if (onDay && !p.day && onDay !== today) p.day = onDay;
       const where = place(blocksRef.current, p, settings, today, nowMin());
+      bumpNoteRef.current = null;
       await add({
         title: p.title,
         area: p.area,
@@ -133,17 +138,21 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
         status: 'planned',
         moved_count: 0,
       });
-      if (where.note) setToast(where.note);
+      const when = where.start != null ? `${shortDay(where.day)} ${fmtTime(where.start)}` : `${shortDay(where.day)}, needs a time`;
+      const line = where.note ?? `${p.title} → ${when}`;
+      return bumpNoteRef.current ? `${line}. ${bumpNoteRef.current}` : line;
     },
     [add, settings],
   );
 
   const addMany = useCallback(
-    async (text: string) => {
-      const lines = text.split(/\r?\n/).map((l) => l.replace(/^[-•*\s]+/, '').trim()).filter(Boolean);
-      for (const line of lines) await quickAdd(line);
-      if (lines.length > 1) setToast(`Added ${lines.length} blocks.`);
-      return lines.length;
+    async (text: string, onDay?: string) => {
+      const items = splitDump(text);
+      const notes: string[] = [];
+      for (const item of items) notes.push(await quickAdd(item, onDay));
+      if (items.length === 1) setToast(notes[0]);
+      else if (items.length > 1) setToast(`Added ${items.length}:\n${notes.join('\n')}`);
+      return items.length;
     },
     [quickAdd],
   );

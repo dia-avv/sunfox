@@ -19,10 +19,10 @@ const SpeechCtor: (new () => SpeechRec) | undefined =
     : undefined;
 
 export function QuickAdd({ day }: { day?: string }) {
-  const { quickAdd, addMany } = useStore();
+  const { addMany } = useStore();
   const [text, setText] = useState('');
   const [listening, setListening] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const recRef = useRef<SpeechRec | null>(null);
 
   useEffect(() => () => recRef.current?.stop(), []);
@@ -31,7 +31,7 @@ export function QuickAdd({ day }: { day?: string }) {
     const t = text.trim();
     if (!t) return inputRef.current?.focus();
     setText('');
-    await quickAdd(t, day);
+    await addMany(t, day);
   };
 
   const dictate = () => {
@@ -70,18 +70,29 @@ export function QuickAdd({ day }: { day?: string }) {
       <label htmlFor="qa" className="sr-only">
         Quick add
       </label>
-      <input
+      <textarea
         id="qa"
         ref={inputRef}
+        rows={1}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          e.target.style.height = 'auto';
+          e.target.style.height = `${Math.min(140, e.target.scrollHeight)}px`;
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            submit().then(() => inputRef.current && (inputRef.current.style.height = 'auto'));
+          }
+        }}
         onPaste={(e) => {
           const pasted = e.clipboardData.getData('text');
           if (!/\n/.test(pasted.trim())) return; // one line: normal paste
           e.preventDefault();
-          addMany(pasted);
+          addMany(pasted, day);
         }}
-        placeholder="ICON post 30m thu"
+        placeholder="Dump anything: nails 15 dec 14:00…"
         autoComplete="off"
         enterKeyHint="done"
       />

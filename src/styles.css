@@ -165,8 +165,9 @@ h2 { font-size: 15px; font-weight: 700; }
   display: flex; align-items: center; gap: 8px; background: var(--card); border: 1.5px solid var(--orange);
   border-radius: 999px; padding: 6px 6px 6px 16px; box-shadow: 0 6px 20px rgba(59, 36, 24, .12);
 }
-.quickadd input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-size: 16px; }
-.quickadd input::placeholder { color: #9C7A62; }
+.quickadd { align-items: flex-end; border-radius: 26px; }
+.quickadd textarea { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-size: 16px; line-height: 1.35; resize: none; padding: 11px 0; max-height: 140px; }
+.quickadd textarea::placeholder { color: #9C7A62; }
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 12px); z-index: 6;
   width: min(480px, calc(100% - 40px)); margin: 0 auto;
@@ -181,7 +182,7 @@ h2 { font-size: 15px; font-weight: 700; }
 .toast {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 160px); z-index: 20;
   width: min(440px, calc(100% - 40px)); background: var(--ink); color: var(--cream); border: 0; border-radius: 16px;
-  padding: 12px 16px; font-size: 14px; line-height: 1.4; text-align: left; box-shadow: 0 8px 24px rgba(0,0,0,.25);
+  padding: 12px 16px; font-size: 14px; line-height: 1.4; text-align: left; box-shadow: 0 8px 24px rgba(0,0,0,.25); white-space: pre-line;
 }
 .banner { background: var(--red); color: var(--card); padding: calc(env(safe-area-inset-top) + 8px) 16px 8px; font-size: 13px; text-align: center; }
 

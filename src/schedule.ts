@@ -3,6 +3,7 @@ import { addDays, fmtTime, shortDay } from './dates';
 import type { Parsed } from './parse';
 
 const STEP = 15;
+const WINDOWS = { morning: [8 * 60, 12 * 60], afternoon: [12 * 60, 17 * 60], evening: [17 * 60, 23 * 60] } as const;
 
 function occupied(blocks: Block[], day: string, ignoreId?: string) {
   return blocks.filter(
@@ -22,10 +23,12 @@ export function freeSlot(
   settings: Settings,
   notBefore: number,
   ignoreId?: string,
+  latestEnd?: number,
 ): number | null {
   const taken = occupied(blocks, day, ignoreId);
+  const endLimit = Math.min(settings.day_end, latestEnd ?? settings.day_end);
   let t = Math.max(settings.day_start, Math.ceil(notBefore / STEP) * STEP);
-  while (t + duration <= settings.day_end) {
+  while (t + duration <= endLimit) {
     const clash = taken.find((b) => overlaps(t, duration, b.start_min!, b.duration_min));
     if (!clash) return t;
     t = Math.ceil((clash.start_min! + clash.duration_min) / STEP) * STEP;
@@ -80,7 +83,21 @@ export function place(
       : { day, start: null, note: `${fmtTime(p.start)} is locked and there's no free slot after it. Added unplaced.` };
   }
 
+  if (p.fixed) {
+    // appointments and shifts happen at a set time: never guess it
+    return { day, start: null, note: `"${p.title}" has no time, so it's not placed yet. Tap it to set the time.` };
+  }
+
   const notBefore = day === today ? now : 0;
+  if (p.window) {
+    const [from, to] = WINDOWS[p.window];
+    for (let i = 0; i < (p.day ? 1 : 7); i++) {
+      const d = addDays(day, i);
+      const start = freeSlot(blocks, d, p.duration, settings, Math.max(from, d === today ? now : 0), undefined, to);
+      if (start != null) return { day: d, start };
+    }
+    // window full: fall through to any free time
+  }
   if (p.day) {
     const start = freeSlot(blocks, day, p.duration, settings, notBefore);
     return start != null
