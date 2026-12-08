@@ -68,7 +68,7 @@ export function place(
   today: string,
   now: number,
 ): Placement {
-  const isProtected = p.area === 'people' || p.area === 'me';
+  const isProtected = p.protected;
   const day = p.day ?? today;
 
   if (p.start != null) {

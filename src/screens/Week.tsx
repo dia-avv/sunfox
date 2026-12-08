@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useStore } from '../store';
-import { AREAS, TASK_AREAS, type Area, type Block } from '../types';
+import { styleFor } from '../categories';
 import { addDays, dayMonth, fmtTime, shortDay, todayKey, weekStart } from '../dates';
 import { Fox } from '../components/Fox';
 import { ChevronLeft, ChevronRight, SlipIcon } from '../components/Icons';
-import { daysSince, isFriends, isHim, isMe, suggestSlot } from '../insights';
+import { daysSince, neglectDays, suggestSlot } from '../insights';
 
 const hrs = (min: number) => {
   const h = min / 60;
@@ -32,36 +32,30 @@ function Pips({ done, planned, target, color }: { done: number; planned: number;
 }
 
 export function Week() {
-  const { blocks, settings, add, update } = useStore();
+  const { blocks, settings, add, update, categories } = useStore();
   const today = todayKey();
   const [monday, setMonday] = useState(weekStart(today));
   const sunday = addDays(monday, 6);
   const inWeek = blocks.filter((b) => b.day >= monday && b.day <= sunday && b.status !== 'dropped');
 
-  const tasks = inWeek.filter((b) => TASK_AREAS.includes(b.area));
+  const taskCats = categories.filter((c) => c.kind === 'task');
+  const protCats = categories.filter((c) => c.kind === 'protected');
+  const isTask = (area: string) => !protCats.some((c) => c.id === area);
+  const tasks = inWeek.filter((b) => isTask(b.area));
   const plannedMin = tasks.reduce((s, b) => s + b.duration_min, 0);
   const doneMin = tasks.filter((b) => b.status === 'done').reduce((s, b) => s + b.duration_min, 0);
-  const byArea = TASK_AREAS.map((a) => ({
-    a,
-    min: tasks.filter((b) => b.area === a && b.status === 'done').reduce((s, b) => s + b.duration_min, 0),
+  const byArea = taskCats.map((c) => ({
+    a: c.id,
+    min: tasks.filter((b) => b.area === c.id && b.status === 'done').reduce((s, b) => s + b.duration_min, 0),
   }));
 
-  const people: { label: string; pred: (b: Block) => boolean; target: number; color: string }[] = [
-    { label: 'Him', pred: isHim, target: settings.targets.him, color: '#B33A3A' },
-    { label: 'Friends', pred: isFriends, target: settings.targets.friends, color: '#B33A3A' },
-    { label: 'Me', pred: isMe, target: settings.targets.me, color: '#D9822B' },
-  ];
-
-  const friendsGap = daysSince(blocks, isFriends);
-  const meGap = daysSince(blocks, isMe);
-  const friendsPlanned = blocks.some((b) => isFriends(b) && b.status === 'planned' && b.day >= today);
-  const mePlanned = blocks.some((b) => isMe(b) && b.status === 'planned' && b.day >= today);
-  const warn =
-    !friendsPlanned && (friendsGap == null || friendsGap >= 7)
-      ? { kind: 'friends' as const, text: friendsGap == null ? 'No friend time logged yet.' : `No friend time in ${friendsGap} days.`, dur: 120 }
-      : !mePlanned && (meGap == null || meGap >= 5)
-        ? { kind: 'me' as const, text: meGap == null ? 'No me time logged yet.' : `No me time in ${meGap} days.`, dur: 60 }
-        : null;
+  // The most neglected protected time with nothing planned ahead, relative to how often you want it.
+  const warn = protCats
+    .filter((c) => (c.target ?? 0) > 0 && !blocks.some((b) => b.area === c.id && b.status === 'planned' && b.day >= today))
+    .map((c) => ({ c, gap: daysSince(blocks, (b) => b.area === c.id) }))
+    .filter(({ c, gap }) => gap == null || gap >= neglectDays(c.target ?? 1))
+    .sort((a, b) => (b.gap ?? 999) / neglectDays(b.c.target ?? 1) - (a.gap ?? 999) / neglectDays(a.c.target ?? 1))
+    .map(({ c, gap }) => ({ c, text: gap == null ? `No ${c.name.toLowerCase()} logged yet.` : `No ${c.name.toLowerCase()} in ${gap} days.`, dur: c.duration ?? 120 }))[0];
   const slot = warn ? suggestSlot(blocks, settings, warn.dur) : null;
 
   const slipping = blocks
@@ -96,14 +90,14 @@ export function Week() {
             {hrs(plannedMin)} planned · {hrs(doneMin)} done
           </span>
         </div>
-        <div className="stack" role="img" aria-label={byArea.map((x) => `${AREAS[x.a].label} ${hrs(x.min)}`).join(', ')}>
-          {doneMin ? byArea.filter((x) => x.min).map((x) => <span key={x.a} style={{ flex: x.min, background: AREAS[x.a].dot }} />) : <span className="stack-empty" />}
+        <div className="stack" role="img" aria-label={byArea.map((x) => `${styleFor(x.a, categories).label} ${hrs(x.min)}`).join(', ')}>
+          {doneMin ? byArea.filter((x) => x.min).map((x) => <span key={x.a} style={{ flex: x.min, background: styleFor(x.a, categories).dot }} />) : <span className="stack-empty" />}
         </div>
         <div className="legend">
           {byArea.map(({ a, min }) => (
             <span key={a}>
-              <i style={min ? { background: AREAS[a as Area].dot } : { border: `1.5px solid ${AREAS[a as Area].dot}` }} />
-              {AREAS[a as Area].label}
+              <i style={min ? { background: styleFor(a, categories).dot } : { border: `1.5px solid ${styleFor(a, categories).dot}` }} />
+              {styleFor(a, categories).label}
               <b className={!min ? 'zero' : ''}>{hrs(min)}</b>
             </span>
           ))}
@@ -112,20 +106,22 @@ export function Week() {
 
       <section className="card">
         <h2>People &amp; me</h2>
-        {people.map((p) => {
-          const these = inWeek.filter(p.pred);
+        {protCats.map((c) => {
+          const these = inWeek.filter((b) => b.area === c.id);
           const done = these.filter((b) => b.status === 'done').length;
           const planned = these.filter((b) => b.status === 'planned').length;
+          const target = c.target ?? 0;
           return (
-            <div className="prow" key={p.label}>
-              <span className="plabel">{p.label}</span>
-              <Pips done={done} planned={planned} target={p.target} color={p.color} />
-              <span className={`pcount ${done + planned < p.target ? 'short' : ''}`}>
-                {done} / {p.target}
+            <div className="prow" key={c.id}>
+              <span className="plabel">{c.name}</span>
+              <Pips done={done} planned={planned} target={target} color={styleFor(c.id, categories).dot} />
+              <span className={`pcount ${done + planned < target ? 'short' : ''}`}>
+                {done} / {target}
               </span>
             </div>
           );
         })}
+        {!protCats.length && <p className="hint">Add people or me time in Settings to track it here.</p>}
         <p className="hint">Solid = done, faded = planned, dashed = missing.</p>
       </section>
 
@@ -141,9 +137,9 @@ export function Week() {
               className="btn cream"
               onClick={() =>
                 add({
-                  title: warn.kind === 'friends' ? 'Friend time' : 'Me time',
-                  area: warn.kind === 'friends' ? 'people' : 'me',
-                  who: warn.kind === 'friends' ? 'friends' : null,
+                  title: warn.c.name,
+                  area: warn.c.id,
+                  who: null,
                   day: slot.day,
                   start_min: slot.start,
                   duration_min: warn.dur,

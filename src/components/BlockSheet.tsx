@@ -1,15 +1,14 @@
 import { useState } from 'react';
-import type { Area, Block, Who } from '../types';
-import { AREAS } from '../types';
+import type { Area, Block } from '../types';
+import { styleFor } from '../categories';
 import { fmtTime, parseTime, shortDay } from '../dates';
 import { useStore } from '../store';
 
 /** Bottom sheet to edit or delete one block. */
 export function BlockSheet({ block, onClose }: { block: Block; onClose(): void }) {
-  const { update, remove, moveToNextSlot, setToast } = useStore();
+  const { update, remove, moveToNextSlot, setToast, categories } = useStore();
   const [title, setTitle] = useState(block.title);
   const [area, setArea] = useState<Area>(block.area);
-  const [who, setWho] = useState<Who>(block.who);
   const [day, setDay] = useState(block.day);
   const [time, setTime] = useState(block.start_min != null ? fmtTime(block.start_min) : '');
   const [duration, setDuration] = useState(block.duration_min);
@@ -20,7 +19,7 @@ export function BlockSheet({ block, onClose }: { block: Block; onClose(): void }
     await update(block.id, {
       title: title.trim() || block.title,
       area,
-      who: area === 'people' ? (who ?? 'friends') : null,
+      who: null,
       day,
       start_min: time ? parseTime(time) : null,
       duration_min: Math.max(5, duration || 60),
@@ -46,36 +45,28 @@ export function BlockSheet({ block, onClose }: { block: Block; onClose(): void }
           <input value={title} onChange={(e) => setTitle(e.target.value)} />
         </label>
         <div className="field">
-          <span>Area</span>
+          <span>Category</span>
           <div className="chips">
-            {(Object.keys(AREAS) as Area[]).map((a) => (
-              <button
-                type="button"
-                key={a}
-                className={`chip ${a === area ? 'on' : ''}`}
-                style={a === area ? { background: AREAS[a].tint, color: AREAS[a].ink, borderColor: AREAS[a].dot } : undefined}
-                onClick={() => {
-                  setArea(a);
-                  if (a === 'people' || a === 'me') setLocked(true);
-                }}
-              >
-                {AREAS[a].label}
-              </button>
-            ))}
+            {(categories.some((c) => c.id === block.area) ? categories : [...categories, { id: block.area, name: 'Other', kind: 'task' as const }]).map((c) => {
+              const st = styleFor(c.id, categories);
+              const on = c.id === area;
+              return (
+                <button
+                  type="button"
+                  key={c.id}
+                  className={`chip ${on ? 'on' : ''}`}
+                  style={on ? { background: st.tint, color: st.ink, borderColor: st.dot } : undefined}
+                  onClick={() => {
+                    setArea(c.id as Area);
+                    if (c.kind === 'protected') setLocked(true);
+                  }}
+                >
+                  {c.name}
+                </button>
+              );
+            })}
           </div>
         </div>
-        {area === 'people' && (
-          <div className="field">
-            <span>With</span>
-            <div className="chips">
-              {(['him', 'friends'] as const).map((w) => (
-                <button type="button" key={w} className={`chip ${who === w ? 'on dark' : ''}`} onClick={() => setWho(w)}>
-                  {w === 'him' ? 'Him' : 'Friends'}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
         <div className="field-row">
           <label className="field">
             <span>Day</span>

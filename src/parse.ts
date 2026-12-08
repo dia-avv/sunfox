@@ -1,4 +1,5 @@
-import type { Area, Who } from './types';
+import type { Area, Category } from './types';
+import { DEFAULT_CATEGORIES } from './categories';
 import { addDays, todayKey, weekdayIndex } from './dates';
 
 export type DayWindow = 'morning' | 'afternoon' | 'evening';
@@ -6,7 +7,9 @@ export type DayWindow = 'morning' | 'afternoon' | 'evening';
 export interface Parsed {
   title: string;
   area: Area;
-  who: Who;
+  who: null;
+  /** protected time (people / me): locked, never overlapped by tasks */
+  protected: boolean;
   day: string | null;
   /** last day of a multi-day thing ("16th until friday 18th"), else null */
   endDay: string | null;
@@ -36,23 +39,31 @@ const WORD_NUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3
 const NUM = '(\\d+(?:[.,]\\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten)';
 const num = (w: string) => WORD_NUM[w.toLowerCase()] ?? Number(w.replace(',', '.'));
 
-// Order matters: the first match wins.
-const AREA_RULES: { re: RegExp; area: Area; who?: Who; fixed?: boolean }[] = [
-  { re: /#?\b(him|bf|boyfriend|date night|date)\b/, area: 'people', who: 'him' },
-  { re: /#?\b(friends?|bestie|best friend|girls)\b/, area: 'people', who: 'friends' },
-  { re: /^\s*(call|text|email|message|ring|phone)\b/, area: 'life' },
-  { re: /#?\b(parents|mum|mom|mother|dad|father|family|grandma|grandpa|granny|sister|brother|cousin|aunt|uncle)\b/, area: 'people' },
-  { re: /#?\b(athlio)\b/, area: 'athlio' },
-  { re: /#?\b(icon)\b/, area: 'icon' },
-  { re: /#?\b(perron|cwa|shift|work)\b/, area: 'work', fixed: true },
-  { re: /#?\b(appointment|appt|dentist|doctor|nails?|hair|haircut|hairdresser|barber|physio|interview|flight|train|bus|meeting)\b/, area: 'life', fixed: true },
-  { re: /#?\b(school|class|lecture|presentation|exam|canvas|assignment|group project|school project)\b/, area: 'school' },
-  { re: /#?\b(portfolio|music video|side project|personal project|projects?)\b/, area: 'projects' },
-  { re: /#?\b(pack|packing|laundry|cook|cooking|groceries|shopping|tidy|chores?|dishes|call|email|book|pay)\b/, area: 'life' },
-  { re: /#?\b(nap|me time|gym|yoga|read|reading|bath|walk|rest|sleep in)\b/, area: 'me' },
-];
+const escapeRe = (w: string) => w.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
 
-const DEFAULT_DURATION: Partial<Record<Area, number>> = { people: 120, me: 60, work: 180 };
+/** Picks the category for an item. Order: calls, appointments, people time, tasks, me time. */
+function matchCategory(text: string, cats: Category[]): { cat: Category | null; fixed: boolean } {
+  const life = cats.find((c) => c.id === 'life') ?? cats.find((c) => c.kind === 'task') ?? null;
+  if (/^\s*(call|text|email|message|ring|phone)\b/i.test(text)) return { cat: life, fixed: false };
+  if (/#?\b(appointment|appt|dentist|doctor|nails?|hair|haircut|hairdresser|barber|physio|interview|flight|train|bus)\b/i.test(text)) {
+    // still let a named category win, e.g. "athlio meeting"
+    const named = cats.find((c) => c.kind === 'task' && c.id !== 'life' && c.keywords.some((k) => new RegExp(`#?\\b${escapeRe(k)}\\b`, 'i').test(text)));
+    return { cat: named ?? life, fixed: true };
+  }
+  // people first ("study with friends" is friend time), then tasks, then me time ("read for school" is school)
+  const ordered = [
+    ...cats.filter((c) => c.kind === 'protected' && c.id !== 'me'),
+    ...cats.filter((c) => c.kind === 'task'),
+    ...cats.filter((c) => c.kind === 'protected' && c.id === 'me'),
+  ];
+  for (const c of ordered) {
+    const words = [c.name, ...c.keywords].filter((w) => w.trim().length > 1);
+    if (!words.length) continue;
+    if (new RegExp(`#?\\b(${words.map(escapeRe).join('|')})\\b`, 'i').test(text)) return { cat: c, fixed: !!c.fixed };
+  }
+  return { cat: life, fixed: false };
+}
+
 
 /** Removes exactly the matched span (not the first equal substring). */
 function cutAt(text: string, m: RegExpExecArray): string {
@@ -131,7 +142,7 @@ export function splitDump(text: string): string[] {
  * "15th dec I have a nail appointment at 14:00, it will last an hour and a half"
  * into a block. Anything it doesn't recognise stays in the title.
  */
-export function parseQuickAdd(input: string, today: string = todayKey()): Parsed {
+export function parseQuickAdd(input: string, today: string = todayKey(), cats: Category[] = DEFAULT_CATEGORIES): Parsed {
   let text = ` ${normalize(input.trim())} `;
   let m: RegExpExecArray | null;
 
@@ -284,25 +295,15 @@ export function parseQuickAdd(input: string, today: string = todayKey()): Parsed
     text = text.replace(/\s(lock|locked)\b/gi, ' ');
   }
 
-  // area (keywords stay in the title)
-  const lower = text.toLowerCase();
-  let area: Area = 'life';
-  let who: Who = null;
-  let fixed = false;
-  for (const rule of AREA_RULES) {
-    if (rule.re.test(lower)) {
-      area = rule.area;
-      who = rule.who ?? null;
-      fixed = !!rule.fixed;
-      break;
-    }
-  }
-  // people time and me time are protected by default
-  if (area === 'people' || area === 'me') locked = true;
+  // category (keywords stay in the title)
+  const { cat, fixed } = matchCategory(text, cats);
+  const area = cat?.id ?? 'life';
+  const isProt = cat?.kind === 'protected';
+  if (isProt) locked = true;
 
   let title = cleanTitle(text);
-  if (!title) title = area === 'people' ? (who === 'him' ? 'Time with him' : 'Friend time') : 'Untitled';
+  if (!title) title = cat?.name ?? 'Untitled';
   title = title.charAt(0).toUpperCase() + title.slice(1);
 
-  return { title, area, who, day, endDay, start, duration: duration ?? DEFAULT_DURATION[area] ?? 60, locked, fixed, window };
+  return { title, area, who: null, protected: isProt, day, endDay, start, duration: duration ?? cat?.duration ?? (isProt ? 120 : 60), locked, fixed, window };
 }

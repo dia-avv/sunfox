@@ -1,5 +1,6 @@
 import type { Block } from '../types';
-import { AREAS } from '../types';
+import { styleFor } from '../categories';
+import { useStore } from '../store';
 import { fmtDuration, fmtTime } from '../dates';
 import { LockIcon } from './Icons';
 
@@ -17,16 +18,12 @@ export function BlockCard({
   onOpen(): void;
   onToggleDone(): void;
 }) {
-  const s = AREAS[block.area];
+  const { categories } = useStore();
+  const s = styleFor(block.area, categories);
   const start = block.start_min;
   const end = start != null ? start + block.duration_min : null;
   const current = now != null && start != null && end != null && start <= now && now < end && block.status === 'planned';
-  const kind =
-    block.area === 'people'
-      ? `People${block.who === 'him' ? ' · him' : block.who === 'friends' ? ' · friends' : ' · family'}`
-      : block.fixed
-        ? `${s.label} · fixed`
-        : s.label;
+  const kind = block.fixed && !s.protected ? `${s.label} · fixed` : s.label;
   const range = start != null && end != null ? `${fmtTime(start)} – ${fmtTime(end)}` : 'Not placed';
   const sub = current ? `${fmtDuration(end! - now!)} left · ends ${fmtTime(end!)}` : `${range} · ${fmtDuration(block.duration_min)}`;
   const done = block.status === 'done';
@@ -38,7 +35,7 @@ export function BlockCard({
         {end != null && <span className="end">{fmtTime(end)}</span>}
       </div>
       <button
-        className={`block ${block.area === 'people' ? 'block-people' : ''}`}
+        className={`block ${s.protected ? 'block-people' : ''}`}
         style={{ background: s.tint, color: s.ink, minHeight: start != null ? heightFor(block.duration_min) : 64 }}
         onClick={onOpen}
       >

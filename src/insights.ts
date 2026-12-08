@@ -1,10 +1,6 @@
-import type { Block, Settings } from './types';
-import { addDays, daysBetween, fmtTime, nowMin, todayKey, weekdayIndex } from './dates';
+import type { Block, Category, Settings } from './types';
+import { addDays, daysBetween, nowMin, todayKey, weekdayIndex } from './dates';
 import { freeSlot } from './schedule';
-
-export const isFriends = (b: Block) => b.area === 'people' && b.who === 'friends';
-export const isHim = (b: Block) => b.area === 'people' && b.who === 'him';
-export const isMe = (b: Block) => b.area === 'me';
 
 /** Days since the last block matching `pred` that happened (done) on or before today. null = never. */
 export function daysSince(blocks: Block[], pred: (b: Block) => boolean, today = todayKey()): number | null {
@@ -28,28 +24,17 @@ export function needsCheckin(blocks: Block[], settings: Settings): boolean {
   return late && blocks.some((b) => b.day === day && b.status === 'planned');
 }
 
-/** One blunt line for the top of Today. */
-export function foxLine(blocks: Block[], day: string): { text: string; mood: 'happy' | 'worried' | 'sleepy' } {
-  const today = todayKey();
+/** The fox's mood for a day: worried when something keeps slipping or the day is overloaded. */
+export function foxMood(blocks: Block[], day: string, cats: Category[]): 'happy' | 'worried' | 'sleepy' {
   const dayBlocks = blocks.filter((b) => b.day === day && b.status !== 'dropped');
-  const tasks = dayBlocks.filter((b) => b.area !== 'people' && b.area !== 'me');
-  const people = dayBlocks.filter((b) => b.area === 'people').sort((a, b) => (a.start_min ?? 0) - (b.start_min ?? 0));
-  const slipping = dayBlocks.find((b) => b.moved_count >= 2 && b.status === 'planned');
-  const friendsGap = daysSince(blocks, isFriends);
-
-  if (day === today && slipping) return { text: `"${slipping.title}" has been moved ${slipping.moved_count} times. Today you do it or drop it.`, mood: 'worried' };
-  if (!dayBlocks.length) return { text: day < today ? 'Nothing logged this day.' : 'Nothing planned. Keep it that way or add something below.', mood: 'sleepy' };
-  const n = `${tasks.length} block${tasks.length === 1 ? '' : 's'}`;
-  if (people.length) {
-    const p = people[0];
-    const at = p.start_min != null ? ` at ${fmtTime(p.start_min)}` : '';
-    return { text: `${n}, then ${p.title.toLowerCase()}${at}. Don't let tasks eat into it.`, mood: 'happy' };
-  }
-  if (day >= today && friendsGap != null && friendsGap >= 7) return { text: `${n} today. No friend time in ${friendsGap} days.`, mood: 'worried' };
-  const hours = tasks.reduce((s, b) => s + b.duration_min, 0) / 60;
-  if (hours > 9) return { text: `${n}, ${hours.toFixed(1)}h of tasks. That's too much for one day. Move something.`, mood: 'worried' };
-  return { text: `${n} today. No people time planned.`, mood: 'happy' };
+  if (!dayBlocks.length) return 'sleepy';
+  if (dayBlocks.some((b) => b.moved_count >= 2 && b.status === 'planned')) return 'worried';
+  const taskMin = dayBlocks.filter((b) => cats.find((c) => c.id === b.area)?.kind !== 'protected').reduce((s, b) => s + b.duration_min, 0);
+  return taskMin > 9 * 60 ? 'worried' : 'happy';
 }
+
+/** How many days without it before the app nags: target 3/week → 5 days, 2 → 7, 1 → 14. */
+export const neglectDays = (target: number) => Math.max(3, Math.round(14 / Math.max(1, target)));
 
 /** Suggests a slot for protected time within the next 7 days: evenings on weekdays, from noon at weekends. */
 export function suggestSlot(blocks: Block[], settings: Settings, duration: number): { day: string; start: number } | null {

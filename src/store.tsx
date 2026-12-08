@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Repo } from './db';
-import type { Block, NewBlock, Settings } from './types';
+import type { Block, Category, NewBlock, Settings } from './types';
+import { resolveCategories } from './categories';
 import { DEFAULT_SETTINGS } from './types';
 import { addDays, fmtTime, nowMin, shortDay, todayKey } from './dates';
 import { parseQuickAdd, splitDump } from './parse';
@@ -8,6 +9,7 @@ import { nextFreeSlot, place } from './schedule';
 
 interface Store {
   blocks: Block[];
+  categories: Category[];
   settings: Settings;
   loading: boolean;
   error: string | null;
@@ -122,7 +124,7 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
   const quickAdd = useCallback(
     async (text: string, onDay?: string) => {
       const today = todayKey();
-      const p = parseQuickAdd(text, today);
+      const p = parseQuickAdd(text, today, resolveCategories(settingsRef.current, blocksRef.current));
       if (onDay && !p.day && onDay !== today) p.day = onDay;
 
       // Multi-day ("16th until friday 18th"): one locked block per day, whole day unless times were given.
@@ -226,9 +228,11 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
     [repo, guard],
   );
 
+  const categories = useMemo(() => resolveCategories(settings, blocks), [settings, blocks]);
+
   const value = useMemo<Store>(
-    () => ({ blocks, settings, loading, error, toast, setToast, quickAdd, addMany, add, update, remove, moveToNextSlot, saveSettings, reload }),
-    [blocks, settings, loading, error, toast, quickAdd, addMany, add, update, remove, moveToNextSlot, saveSettings, reload],
+    () => ({ blocks, categories, settings, loading, error, toast, setToast, quickAdd, addMany, add, update, remove, moveToNextSlot, saveSettings, reload }),
+    [blocks, categories, settings, loading, error, toast, quickAdd, addMany, add, update, remove, moveToNextSlot, saveSettings, reload],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

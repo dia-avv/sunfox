@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../store';
-import { AREAS, type Block } from '../types';
+import type { Block } from '../types';
+import { styleFor } from '../categories';
 import { addDays, dayMonth, fmtDuration, fmtTime, fromKey, nowMin, todayKey, weekStart, weekdayLong, WEEKDAYS_SHORT } from '../dates';
 import { Fox } from '../components/Fox';
 import { BlockCard } from '../components/BlockCard';
 import { BlockSheet } from '../components/BlockSheet';
 import { QuickAdd } from '../components/QuickAdd';
 import { ChevronLeft, ChevronRight, MoonIcon } from '../components/Icons';
-import { foxLine, needsCheckin } from '../insights';
+import { foxMood, needsCheckin } from '../insights';
 
 export function Today({ onCheckin }: { onCheckin(): void }) {
-  const { blocks, settings, update } = useStore();
+  const { blocks, settings, update, categories } = useStore();
   const today = todayKey();
   const [day, setDay] = useState(today);
   const [editing, setEditing] = useState<Block | null>(null);
@@ -25,7 +26,7 @@ export function Today({ onCheckin }: { onCheckin(): void }) {
   const dayBlocks = blocks.filter((b) => b.day === day);
   const placed = dayBlocks.filter((b) => b.start_min != null).sort((a, b) => a.start_min! - b.start_min!);
   const unplaced = dayBlocks.filter((b) => b.start_min == null);
-  const line = foxLine(blocks, day);
+  const mood = foxMood(blocks, day, categories);
   const showCheckin = day === today && needsCheckin(blocks, settings);
   const now = day === today ? nowMin() : null;
   const toggle = (b: Block) => update(b.id, { status: b.status === 'done' ? 'planned' : 'done' });
@@ -61,7 +62,7 @@ export function Today({ onCheckin }: { onCheckin(): void }) {
           <h1>{dayMonth(day)}</h1>
         </div>
         <button className="fox-badge" onClick={() => setDay(today)} aria-label="Jump to today">
-          <Fox size={44} mood={line.mood} />
+          <Fox size={44} mood={mood} />
         </button>
       </header>
 
@@ -78,7 +79,7 @@ export function Today({ onCheckin }: { onCheckin(): void }) {
                 <span className="dnum">{fromKey(d).getDate()}</span>
                 <span className="dots">
                   {dots.map((b) => (
-                    <i key={b.id} style={{ background: d === day ? '#FFF8EE' : AREAS[b.area].dot }} />
+                    <i key={b.id} style={{ background: d === day ? '#FFF8EE' : styleFor(b.area, categories).dot }} />
                   ))}
                 </span>
               </button>

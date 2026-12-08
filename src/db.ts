@@ -18,6 +18,9 @@ export interface Repo {
 
 const COLS = 'id,title,area,who,day,start_min,duration_min,locked,fixed,status,moved_count';
 
+/** First-version blocks stored people time as area "people" + who; now the category is the area. */
+const upgrade = (b: Block): Block => (b.area === 'people' ? { ...b, area: b.who ?? 'family', who: null } : b);
+
 function fail(error: { message: string } | null) {
   if (error) throw new Error(error.message);
 }
@@ -27,12 +30,12 @@ export function supabaseRepo(sb: SupabaseClient): Repo {
     async load(from, to) {
       const { data, error } = await sb.from('blocks').select(COLS).gte('day', from).lte('day', to).order('day').order('start_min');
       fail(error);
-      return (data ?? []) as Block[];
+      return ((data ?? []) as Block[]).map(upgrade);
     },
     async insert(b) {
       const { data, error } = await sb.from('blocks').insert(b).select(COLS).single();
       fail(error);
-      return data as Block;
+      return upgrade(data as Block);
     },
     async update(id, patch) {
       const { id: _ignore, ...rest } = patch;
@@ -47,8 +50,8 @@ export function supabaseRepo(sb: SupabaseClient): Repo {
       const { data, error } = await sb.from('settings').select('*').maybeSingle();
       fail(error);
       if (!data) return DEFAULT_SETTINGS;
-      const { targets, checkin_time, day_start, day_end, tz } = data as Settings;
-      return { ...DEFAULT_SETTINGS, targets, checkin_time, day_start, day_end, ...(tz ? { tz } : {}) };
+      const { targets, checkin_time, day_start, day_end, tz, categories } = data as Settings;
+      return { ...DEFAULT_SETTINGS, targets: targets ?? {}, checkin_time, day_start, day_end, ...(tz ? { tz } : {}), ...(categories ? { categories } : {}) };
     },
     async saveSettings(s) {
       const { data: u } = await sb.auth.getUser();
@@ -76,7 +79,7 @@ export function localRepo(): Repo {
   };
   return {
     async load(from, to) {
-      return read().filter((b) => b.day >= from && b.day <= to);
+      return read().filter((b) => b.day >= from && b.day <= to).map(upgrade);
     },
     async insert(b) {
       const block = { ...b, id: crypto.randomUUID() };

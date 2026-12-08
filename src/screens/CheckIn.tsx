@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../store';
-import { AREAS, type Block, type Status } from '../types';
+import type { Block, Status } from '../types';
+import { styleFor } from '../categories';
 import { fmtTime, shortDay } from '../dates';
 import { Fox } from '../components/Fox';
 import { ArrowRight } from '../components/Icons';
 import { checkinDay } from '../insights';
 
 export function CheckIn({ onDone }: { onDone(): void }) {
-  const { blocks, update, moveToNextSlot } = useStore();
+  const { blocks, update, moveToNextSlot, categories } = useStore();
   const day = useMemo(checkinDay, []);
   // Snapshot of the day's blocks so moved ones stay visible here.
   const [snapshot] = useState<Block[]>(() =>
@@ -61,10 +62,10 @@ export function CheckIn({ onDone }: { onDone(): void }) {
           return (
             <div key={orig.id} className="check">
               <div className="check-head">
-                <i className="dot" style={{ background: AREAS[b.area].dot }} />
+                <i className="dot" style={{ background: styleFor(b.area, categories).dot }} />
                 <div>
                   <div className="block-kind muted">
-                    {AREAS[b.area].label}
+                    {styleFor(b.area, categories).label}
                     {orig.start_min != null && ` · ${fmtTime(orig.start_min)}`}
                   </div>
                   <div className="block-title">{b.title}</div>
