@@ -124,6 +124,31 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
       const today = todayKey();
       const p = parseQuickAdd(text, today);
       if (onDay && !p.day && onDay !== today) p.day = onDay;
+
+      // Multi-day ("16th until friday 18th"): one locked block per day, whole day unless times were given.
+      if (p.day && p.endDay) {
+        const days: string[] = [];
+        for (let d = p.day; d <= p.endDay; d = addDays(d, 1)) days.push(d);
+        bumpNoteRef.current = null;
+        for (const [i, d] of days.entries()) {
+          const start = p.start ?? settings.day_start;
+          await add({
+            title: `${p.title} (${i + 1}/${days.length})`,
+            area: p.area,
+            who: p.who,
+            day: d,
+            start_min: start,
+            duration_min: p.start != null ? p.duration : settings.day_end - settings.day_start,
+            locked: true,
+            fixed: p.fixed,
+            status: 'planned',
+            moved_count: 0,
+          });
+        }
+        const line = `${p.title} → ${shortDay(p.day)} to ${shortDay(p.endDay)} (${days.length} days, locked)`;
+        return bumpNoteRef.current ? `${line}. ${bumpNoteRef.current}` : line;
+      }
+
       const where = place(blocksRef.current, p, settings, today, nowMin());
       bumpNoteRef.current = null;
       await add({

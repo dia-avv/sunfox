@@ -8,6 +8,8 @@ export interface Parsed {
   area: Area;
   who: Who;
   day: string | null;
+  /** last day of a multi-day thing ("16th until friday 18th"), else null */
+  endDay: string | null;
   start: number | null;
   duration: number;
   locked: boolean;
@@ -38,6 +40,8 @@ const num = (w: string) => WORD_NUM[w.toLowerCase()] ?? Number(w.replace(',', '.
 const AREA_RULES: { re: RegExp; area: Area; who?: Who; fixed?: boolean }[] = [
   { re: /#?\b(him|bf|boyfriend|date night|date)\b/, area: 'people', who: 'him' },
   { re: /#?\b(friends?|bestie|best friend|girls)\b/, area: 'people', who: 'friends' },
+  { re: /^\s*(call|text|email|message|ring|phone)\b/, area: 'life' },
+  { re: /#?\b(parents|mum|mom|mother|dad|father|family|grandma|grandpa|granny|sister|brother|cousin|aunt|uncle)\b/, area: 'people' },
   { re: /#?\b(athlio)\b/, area: 'athlio' },
   { re: /#?\b(icon)\b/, area: 'icon' },
   { re: /#?\b(perron|cwa|shift|work)\b/, area: 'work', fixed: true },
@@ -155,11 +159,24 @@ export function parseQuickAdd(input: string, today: string = todayKey()): Parsed
 
   // explicit dates: 15th dec, dec 15, 15 december, 15/12, the 15th
   let day: string | null = null;
+  let endDay: string | null = null;
+  const WD = `(?:(?:${Object.keys(DAY_WORDS).join('|')})\\s+)?`;
+  m = new RegExp(`\\s(?:from\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:-|–|to|until)\\s*(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH_RE}\\b`, 'i').exec(text);
+  if (m) {
+    const month = MONTHS.indexOf(m[3].slice(0, 3).toLowerCase());
+    const end = nextDate(Number(m[2]), month, today);
+    const startDay = end ? nextDate(Number(m[1]), month, today, Number(end.slice(0, 4))) : null;
+    if (startDay && end && end > startDay) {
+      day = startDay;
+      endDay = end;
+      text = cutAt(text, m);
+    }
+  }
   const dateRules: [RegExp, (m: RegExpExecArray) => string | null][] = [
-    [new RegExp(`\\s(?:on\\s+)?(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH_RE}\\b`, 'i'), (m) => nextDate(Number(m[1]), MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()), today)],
-    [new RegExp(`\\s(?:on\\s+)?${MONTH_RE}\\s+(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\b`, 'i'), (m) => nextDate(Number(m[2]), MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()), today)],
+    [new RegExp(`\\s(?:on\\s+|from\\s+)?${WD}(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH_RE}\\b`, 'i'), (m) => nextDate(Number(m[1]), MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()), today)],
+    [new RegExp(`\\s(?:on\\s+|from\\s+)?${WD}${MONTH_RE}\\s+(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\b`, 'i'), (m) => nextDate(Number(m[2]), MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()), today)],
     [/\s(?:on\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/, (m) => nextDate(Number(m[1]), Number(m[2]) - 1, today, m[3] ? Number(m[3].length === 2 ? `20${m[3]}` : m[3]) : undefined)],
-    [/\s(?:on\s+)?the\s+(\d{1,2})(?:st|nd|rd|th)\b/i, (m) => {
+    [new RegExp(`\\s(?:on\\s+|from\\s+)?${WD}(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)\\b`, 'i'), (m) => {
       const t = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, 1);
       const d = Number(m[1]);
       const thisMonth = nextDate(d, t.getMonth(), today, t.getFullYear());
@@ -169,7 +186,7 @@ export function parseQuickAdd(input: string, today: string = todayKey()): Parsed
     }],
     [/\sin\s+(\d+|a|an|one|two|three|four|five|six|seven)\s+(days?|weeks?)\b/i, (m) => addDays(today, num(m[1]) * (/week/i.test(m[2]) ? 7 : 1))],
   ];
-  for (const [re, resolve] of dateRules) {
+  for (const [re, resolve] of day ? [] : dateRules) {
     m = re.exec(text);
     if (m) {
       const d = resolve(m);
@@ -177,6 +194,34 @@ export function parseQuickAdd(input: string, today: string = todayKey()): Parsed
         day = d;
         text = cutAt(text, m);
         break;
+      }
+    }
+  }
+
+  // "... until friday 18th", "to the 20th", "- 18 dec", "until sunday"
+  if (day && !endDay) {
+    m = new RegExp(
+      `\\s(?:until|till|til|to|through|thru|-|–)\\s+(?:(${Object.keys(DAY_WORDS).join('|')})\\s*)?(?:the\\s+)?(?:(\\d{1,2})(?:st|nd|rd|th)?(?:\\s+(?:of\\s+)?${MONTH_RE})?)?(?=\\s|$)`,
+      'i',
+    ).exec(text);
+    if (m && (m[1] || m[2])) {
+      let end: string | null = null;
+      if (m[2]) {
+        const startMonth = Number(day.slice(5, 7)) - 1;
+        const month = m[3] ? MONTHS.indexOf(m[3].slice(0, 3).toLowerCase()) : startMonth;
+        end = nextDate(Number(m[2]), month, day, Number(day.slice(0, 4)));
+        if (end && end < day) {
+          end = m[3]
+            ? nextDate(Number(m[2]), month, day, Number(day.slice(0, 4)) + 1)
+            : nextDate(Number(m[2]), (month + 1) % 12, day, month === 11 ? Number(day.slice(0, 4)) + 1 : Number(day.slice(0, 4)));
+        }
+      } else if (m[1]) {
+        const target = DAY_WORDS[m[1].toLowerCase()];
+        end = addDays(day, (target - weekdayIndex(day) + 7) % 7);
+      }
+      if (end && end > day && end <= addDays(day, 60)) {
+        endDay = end;
+        text = cutAt(text, m);
       }
     }
   }
@@ -259,5 +304,5 @@ export function parseQuickAdd(input: string, today: string = todayKey()): Parsed
   if (!title) title = area === 'people' ? (who === 'him' ? 'Time with him' : 'Friend time') : 'Untitled';
   title = title.charAt(0).toUpperCase() + title.slice(1);
 
-  return { title, area, who, day, start, duration: duration ?? DEFAULT_DURATION[area] ?? 60, locked, fixed, window };
+  return { title, area, who, day, endDay, start, duration: duration ?? DEFAULT_DURATION[area] ?? 60, locked, fixed, window };
 }

@@ -23,7 +23,7 @@ export function BlockCard({
   const current = now != null && start != null && end != null && start <= now && now < end && block.status === 'planned';
   const kind =
     block.area === 'people'
-      ? `People${block.who === 'him' ? ' · him' : block.who === 'friends' ? ' · friends' : ''}`
+      ? `People${block.who === 'him' ? ' · him' : block.who === 'friends' ? ' · friends' : ' · family'}`
       : block.fixed
         ? `${s.label} · fixed`
         : s.label;
