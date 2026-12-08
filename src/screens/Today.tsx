@@ -90,13 +90,11 @@ export function Today({ onCheckin }: { onCheckin(): void }) {
         </button>
       </div>
 
-      {showCheckin ? (
+      {showCheckin && (
         <button className="note note-dark" onClick={onCheckin}>
           <MoonIcon />
           <span>Check-in time. One tap per block, under a minute.</span>
         </button>
-      ) : (
-        <p className="note">{line.text}</p>
       )}
 
       <section className="timeline" aria-label="Blocks">
