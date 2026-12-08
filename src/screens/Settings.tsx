@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import { fmtTime, parseTime } from '../dates';
 import { supabase } from '../db';
 import type { Settings as S } from '../types';
+import { disablePush, enablePush, localTz, pushState, sendTestPush, type PushState } from '../push';
 
 function Stepper({ label, value, onChange }: { label: string; value: number; onChange(v: number): void }) {
   return (
@@ -18,6 +19,70 @@ function Stepper({ label, value, onChange }: { label: string; value: number; onC
         </button>
       </div>
     </div>
+  );
+}
+
+function Reminders() {
+  const { settings, saveSettings } = useStore();
+  const [state, setState] = useState<PushState | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    pushState().then(setState);
+  }, []);
+
+  const run = async (fn: () => Promise<string | void>) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const out = await fn();
+      if (out) setMsg(out);
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+    setState(await pushState());
+    setBusy(false);
+  };
+
+  return (
+    <section className="card">
+      <h2>Check-in reminder</h2>
+      {state === 'needs-install' && <p className="hint">On iPhone, reminders only work from the home-screen app: Safari → Share → Add to Home Screen, then open Sunfox from there.</p>}
+      {state === 'unsupported' && <p className="hint">This browser can't do push notifications.</p>}
+      {state === 'denied' && <p className="hint">Notifications are blocked. Allow them in your phone's Settings → Notifications → Sunfox, then come back.</p>}
+      {state === 'off' && (
+        <>
+          <p className="hint">One ping at {settings.checkin_time} if you still have blocks to close. Nothing else.</p>
+          <button
+            className="btn primary wide"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                await enablePush();
+                await saveSettings({ ...settings, tz: localTz() });
+                return 'Reminders on for this device.';
+              })
+            }
+          >
+            Turn on reminders
+          </button>
+        </>
+      )}
+      {state === 'on' && (
+        <>
+          <p className="hint">On for this device: one ping at {settings.checkin_time} ({settings.tz ?? localTz()}) if blocks are still open.</p>
+          <div className="account">
+            <button className="btn ghost small" disabled={busy} onClick={() => run(sendTestPush)}>
+              Send a test
+            </button>
+            <button className="btn ghost small danger" disabled={busy} onClick={() => run(async () => { await disablePush(); return 'Reminders off for this device.'; })}>
+              Turn off
+            </button>
+          </div>
+        </>
+      )}
+      {msg && <p className="hint" role="status">{msg}</p>}
+    </section>
   );
 }
 
@@ -72,6 +137,8 @@ export function Settings({ email }: { email?: string }) {
           {saved ? 'Saved' : 'Save'}
         </button>
       </form>
+
+      {supabase && <Reminders />}
 
       <section className="card">
         <h2>Quick-add cheat sheet</h2>

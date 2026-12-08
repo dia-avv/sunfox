@@ -13,7 +13,9 @@ PWA: works on iPhone (Add to Home Screen) and on the Mac in any browser. Data sy
 - **Week**: hours per area, people & me vs weekly targets, "no friend time in N days" with a one-tap Lock it, slipping tasks.
 - **Settings**: targets, day start/end, check-in time.
 
-Not yet (v2): push notifications, Canvas deadlines feed, Apple Calendar sync.
+- **Check-in reminder** (push): one ping at your check-in time, in your local time zone, only if blocks are still open.
+
+Not yet: Canvas deadlines feed, Apple Calendar sync.
 
 ## Setup
 
@@ -27,7 +29,12 @@ Not yet (v2): push notifications, Canvas deadlines feed, Apple Calendar sync.
    ```
    Supabase values are in `.env.production` (public publishable key only). For local dev, copy it to `.env.local`.
    Without them the app runs in local-only mode (data stays in the browser).
-4. **Deploy**: Netlify builds from this repo with `npm run build`, publishes `dist/`.
+4. **Push reminders**: run `supabase/002_push.sql` in the SQL Editor, then in Netlify → Project configuration →
+   Environment variables add (scope: Functions):
+   - `SUPABASE_SECRET_KEY`: Supabase → Settings → API Keys → secret key (`sb_secret_…`)
+   - `VAPID_PRIVATE_KEY`: the private half of the push key pair (public half is in `src/push.ts`)
+   Redeploy. On iPhone, open Sunfox from the home screen → Settings → Turn on reminders.
+5. **Deploy**: Netlify builds from this repo with `npm run build`, publishes `dist/`.
 
 ## Code map
 
@@ -40,3 +47,6 @@ Not yet (v2): push notifications, Canvas deadlines feed, Apple Calendar sync.
 | `src/db.ts` | Supabase repo and local fallback |
 | `src/screens/*` | Today, CheckIn, Week, Settings, Auth |
 | `supabase/schema.sql` | Tables + row-level security |
+| `supabase/002_push.sql` | Push subscriptions + time zone |
+| `netlify/functions/checkin-push.mjs` | Every 15 min: sends due check-in reminders |
+| `netlify/functions/push-test.mjs` | `/api/push-test`: test push to your devices |

@@ -23,6 +23,7 @@ export interface Settings {
   checkin_time: string; // HH:MM
   day_start: number; // minutes
   day_end: number; // minutes
+  tz?: string; // IANA time zone, used for reminders
 }
 
 export const DEFAULT_SETTINGS: Settings = {

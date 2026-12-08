@@ -44,9 +44,11 @@ export function supabaseRepo(sb: SupabaseClient): Repo {
       fail(error);
     },
     async getSettings() {
-      const { data, error } = await sb.from('settings').select('targets,checkin_time,day_start,day_end').maybeSingle();
+      const { data, error } = await sb.from('settings').select('*').maybeSingle();
       fail(error);
-      return data ? { ...DEFAULT_SETTINGS, ...(data as Partial<Settings>) } : DEFAULT_SETTINGS;
+      if (!data) return DEFAULT_SETTINGS;
+      const { targets, checkin_time, day_start, day_end, tz } = data as Settings;
+      return { ...DEFAULT_SETTINGS, targets, checkin_time, day_start, day_end, ...(tz ? { tz } : {}) };
     },
     async saveSettings(s) {
       const { data: u } = await sb.auth.getUser();

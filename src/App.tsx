@@ -10,6 +10,7 @@ import { Settings } from './screens/Settings';
 import { Auth } from './screens/Auth';
 import { Fox } from './components/Fox';
 import { needsCheckin } from './insights';
+import { localTz } from './push';
 
 const TABS: Tab[] = ['today', 'checkin', 'week', 'settings'];
 const readHash = (): Tab => {
@@ -18,8 +19,13 @@ const readHash = (): Tab => {
 };
 
 function Shell({ email }: { email?: string }) {
-  const { loading, error, toast, setToast, blocks, settings, reload } = useStore();
+  const { loading, error, toast, setToast, blocks, settings, reload, saveSettings } = useStore();
   const [tab, setTab] = useState<Tab>(readHash);
+
+  // Travelling? Keep the reminder on local time.
+  useEffect(() => {
+    if (!loading && settings.tz && settings.tz !== localTz()) saveSettings({ ...settings, tz: localTz() });
+  }, [loading, settings, saveSettings]);
 
   useEffect(() => {
     const onHash = () => setTab(readHash());
